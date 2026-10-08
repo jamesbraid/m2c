@@ -2149,7 +2149,7 @@ class SwitchControl:
         if (
             not isinstance(mul_expr, BinaryOp)
             or mul_expr.op != "*"
-            or early_unwrap(mul_expr.right) != Literal(4)
+            or early_unwrap(mul_expr.right) not in (Literal(4), Literal(8))
         ):
             return error_expr
         control_expr = mul_expr.left

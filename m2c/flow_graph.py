@@ -998,6 +998,14 @@ def build_graph_from_block(
                             )
                         ):
                             jtbl_names.add(arg.argument.symbol_name)
+                        elif (
+                            isinstance(arg, AsmGlobalSymbol)
+                            and any(
+                                arg.symbol_name.startswith(prefix)
+                                for prefix in ("jtbl", "jpt_", "lbl_", "jumptable_")
+                            )
+                        ):
+                            jtbl_names.add(arg.symbol_name)
 
                         if ins.arch_mnemonic(arch) == "arm:ldr":
                             jtbl_name = arm_jtbl_for_ldr(arg, asm_data)

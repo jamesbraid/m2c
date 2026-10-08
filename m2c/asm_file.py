@@ -97,7 +97,7 @@ class AsmSymbolicData:
     size: int
 
     def as_symbol_without_addend(self) -> Optional[str]:
-        if isinstance(self.data, AsmGlobalSymbol) and self.size == 4:
+        if isinstance(self.data, AsmGlobalSymbol) and self.size in (4, 8):
             return self.data.symbol_name
         return None
 
@@ -514,6 +514,8 @@ def parse_file(f: typing.TextIO, arch: ArchAsm, options: Options) -> AsmFile:
 
     T = TypeVar("T")
     data_directives = {
+        ".dword": 8,
+        ".8byte": 8,
         ".word": arch.asm_word_size,
         ".gpword": 4,
         ".4byte": 4,
