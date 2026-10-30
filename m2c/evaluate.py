@@ -1315,6 +1315,11 @@ def fold_shift_bgez(expr: Expression) -> Optional[Condition]:
         shift = value.bit_length() - 1
     else:
         return None
+    if shift > 31:
+        if shift > 63:
+            return None
+        bitand = BinaryOp.int(uw_expr.left, "&", Literal(1 << (63 - shift)))
+        return UnaryOp("!", bitand, type=Type.boolean())
     bitand = BinaryOp.int(uw_expr.left, "&", Literal(1 << (31 - shift)))
     return UnaryOp("!", bitand, type=Type.boolean())
 
