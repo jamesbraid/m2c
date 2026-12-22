@@ -617,10 +617,14 @@ def build_blocks(
             if len(item.args) >= 2 and (
                 item.args[1] in next_item.outputs or item.args[1] in next_item.clobbers
             ):
-                raise DecompFailure(
-                    f"Instruction after {item.mnemonic} clobbers its source\n"
-                    "register, which is currently not supported.\n\n"
-                    "Try rewriting the assembly to avoid that."
+                # The jump reads its register before the delay slot writes it:
+                # keep the old value in a scratch register for the call.
+                target_copy = Register("jalr_target")
+                block_builder.add_instruction(
+                    arch.parse("move", [target_copy, item.args[1]], item.meta.derived())
+                )
+                item = arch.parse(
+                    item.mnemonic, [item.args[0], target_copy], item.meta
                 )
             block_builder.add_instruction(next_item)
             block_builder.add_instruction(item)
