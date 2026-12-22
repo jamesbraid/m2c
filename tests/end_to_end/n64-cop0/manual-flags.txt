@@ -1,0 +1,1 @@
+--target mipsn32 -f test2 -f test3

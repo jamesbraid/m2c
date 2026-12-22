@@ -42,6 +42,7 @@ from .asm_pattern import (
 from .translate import (
     Abi,
     AbiArgSlot,
+    AddressMode,
     Arch,
     ArgLoc,
     BinaryOp,
@@ -51,6 +52,7 @@ from .translate import (
     ErrorExpr,
     ExprStmt,
     Expression,
+    GlobalSymbol,
     InstrArgs,
     InstrMap,
     Literal,
@@ -174,6 +176,22 @@ def other_f64_reg(reg: Register) -> Register:
     assert reg.is_float(), "tried to get complement reg of non-floating point register"
     num = int(reg.register_name[1:])
     return Register(f"f{num ^ 1}")
+
+
+def cop0_reg(arg: Argument) -> Expression:
+    """A coprocessor 0 register operand such as `Config`, printed as the bare name."""
+    name = arg.symbol_name if isinstance(arg, AsmGlobalSymbol) else str(arg)
+    return GlobalSymbol(c_symbol_name=name, type=Type.any_reg())
+
+
+def cache_address(args: InstrArgs) -> Expression:
+    ref = args.memory_ref(1)
+    if not isinstance(ref, AddressMode):
+        raise DecompFailure(f"Unable to read the address of {args.raw_arg(1)}")
+    base = args.regs[ref.base]
+    if ref.offset == 0:
+        return base
+    return BinaryOp.intptr(base, "+", Literal(ref.offset))
 
 
 class DivPattern(SimpleAsmPattern):
@@ -1158,16 +1176,43 @@ class MipsArch(Arch):
                     cond = cls.instrs_branches[mnemonic](a)
                 s.set_branch_condition(cond)
 
-        elif mnemonic == "mfc0":
+        elif mnemonic in ("mfc0", "dmfc0"):
             assert len(args) == 2 and isinstance(args[0], Register)
             outputs = [args[0]]
-            eval_fn = lambda s, a: s.set_reg(
-                a.reg_ref(0), ErrorExpr(f"mfc0 {a.raw_arg(1)}")
+            read_type = Type.reg64 if mnemonic == "dmfc0" else Type.reg32
+            eval_fn = lambda s, a: s.set_reg_real(
+                a.reg_ref(0),
+                fn_op(
+                    f"M2C_{mnemonic.upper()}",
+                    [cop0_reg(a.raw_arg(1))],
+                    read_type(likely_float=False),
+                ),
+                emit_exactly_once=True,
             )
-        elif mnemonic == "mtc0":
+        elif mnemonic in ("mtc0", "dmtc0"):
             assert len(args) == 2 and isinstance(args[0], Register)
             inputs = [args[0]]
-            eval_fn = lambda s, a: s.write_statement(error_stmt(instr_str))
+            eval_fn = lambda s, a: s.write_statement(
+                void_fn_op(
+                    f"M2C_{mnemonic.upper()}", [cop0_reg(a.raw_arg(1)), a.reg(0)]
+                )
+            )
+        elif mnemonic == "cache":
+            assert len(args) == 2 and isinstance(args[1], AsmAddressMode)
+            inputs = [args[1].base]
+            eval_fn = lambda s, a: s.write_statement(
+                void_fn_op("M2C_CACHE", [a.full_imm(0), cache_address(a)])
+            )
+        elif mnemonic in ("tlbp", "tlbr", "tlbwi", "tlbwr"):
+            assert not args
+            eval_fn = lambda s, a: s.write_statement(
+                void_fn_op(f"M2C_{mnemonic.upper()}", [])
+            )
+        elif mnemonic == "eret":
+            # Returns from an exception: control leaves the function, with no delay slot.
+            assert not args
+            is_return = True
+            eval_fn = lambda s, a: s.write_statement(void_fn_op("M2C_ERET", []))
         elif mnemonic in cls.instrs_no_dest:
             assert not any(isinstance(a, AsmAddressMode) for a in args)
             inputs = [r for r in args if isinstance(r, Register)]
