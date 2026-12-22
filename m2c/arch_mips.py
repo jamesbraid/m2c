@@ -130,6 +130,8 @@ LENGTH_THREE: Set[str] = {
     "subu",
     "daddi",
     "daddiu",
+    "dadd",
+    "dsub",
     "dsubu",
     "add.s",
     "sub.s",
@@ -1583,7 +1585,9 @@ class MipsArch(Arch):
         # 64-bit integer arithmetic, treated mostly the same as 32-bit for now
         "daddi": lambda a: handle_addi_mips(a),
         "daddiu": lambda a: handle_addi_mips(a),
+        "dadd": lambda a: handle_add(a),
         "daddu": lambda a: handle_add(a),
+        "dsub": lambda a: fold_mul_chains(BinaryOp.intptr(a.reg(1), "-", a.reg(2))),
         "dsubu": lambda a: fold_mul_chains(BinaryOp.intptr(a.reg(1), "-", a.reg(2))),
         "dnegu": lambda a: fold_mul_chains(
             UnaryOp("-", as_s64(a.reg(1)), type=Type.s64())
