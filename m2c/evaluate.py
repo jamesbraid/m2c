@@ -767,6 +767,15 @@ def handle_dsrl(lhs: Expression, amount: Expression) -> Expression:
     return BinaryOp(as_u64(lhs), ">>", as_intish(amount), type=Type.u64())
 
 
+def handle_sll_sign_extend(args: InstrArgs) -> Expression:
+    # On a 64-bit CPU `sll rd, rs, 0` is the idiom that sign-extends the low word.
+    lhs = args.reg(1)
+    shift = args.s16_imm(2)
+    if shift == Literal(0):
+        return Cast(expr=lhs, type=Type.s32(), reinterpret=False, silent=False)
+    return fold_mul_chains(BinaryOp.int(lhs, "<<", shift))
+
+
 def handle_conditional_move(args: InstrArgs, nonzero: bool) -> Expression:
     op = "!=" if nonzero else "=="
     val = args.reg(2)

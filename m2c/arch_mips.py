@@ -96,6 +96,7 @@ from .evaluate import (
     handle_lwr,
     handle_or,
     handle_shift_right,
+    handle_sll_sign_extend,
     handle_sltiu,
     handle_sltu,
     handle_xor,
@@ -2129,6 +2130,11 @@ class MipseeArch(MipsArch):
     }
 
     aliased_regs = {**eabi64_float_regs, **aliased_gp_regs, **numeric_regs}
+
+    instrs_destination_first: InstrMap = {
+        **MipsArch.instrs_destination_first,
+        "sll": handle_sll_sign_extend,
+    }
 
     def default_function_abi_candidate_slots(self) -> List[AbiArgSlot]:
         return [
