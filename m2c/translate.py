@@ -621,7 +621,10 @@ def get_stack_info(
         arch_mnemonic = inst.arch_mnemonic(arch)
         if inst.function_target:
             break
-        elif arch_mnemonic == "mips:addiu" and inst.args[0] == arch.stack_pointer_reg:
+        elif (
+            arch_mnemonic in ("mips:addiu", "mips:daddiu")
+            and inst.args[0] == arch.stack_pointer_reg
+        ):
             # Moving the stack pointer on MIPS
             assert isinstance(inst.args[2], AsmLiteral)
             info.allocated_stack_size = abs(inst.args[2].as_s16())
