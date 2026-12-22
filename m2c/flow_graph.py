@@ -990,7 +990,7 @@ def build_graph_from_block(
                             arg = arg.addend
                         if (
                             isinstance(arg, Macro)
-                            and arg.macro_name in ("lo", "l")
+                            and arg.macro_name in ("lo", "l", "got", "call16", "gp_rel")
                             and isinstance(arg.argument, AsmGlobalSymbol)
                             and any(
                                 arg.argument.symbol_name.startswith(prefix)
