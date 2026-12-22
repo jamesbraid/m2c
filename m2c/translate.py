@@ -307,6 +307,7 @@ class StackInfo:
     subroutine_arg_top: int = 0
     callee_save_regs: Set[Register] = field(default_factory=set)
     callee_save_reg_region: Tuple[int, int] = (0, 0)
+    saved_temp_regs: Set[Register] = field(default_factory=set)
     unique_type_map: Dict[Tuple[str, object], Type] = field(default_factory=dict)
     local_vars: List[LocalVar] = field(default_factory=list)
     temp_vars: List[Var] = field(default_factory=list)
@@ -592,6 +593,47 @@ class StackInfo:
         )
 
 
+def find_saved_temp_regs(info: StackInfo, flow_graph: FlowGraph) -> Set[Register]:
+    """Temporaries the entry block stores unset and later reloads: hand-written
+    code preserving caller-saved registers."""
+
+    def stack_offset(inst: Instruction) -> Optional[int]:
+        arg = inst.args[1] if len(inst.args) == 2 else None
+        if (
+            isinstance(arg, AsmAddressMode)
+            and info.is_stack_reg(arg.base)
+            and isinstance(arg.addend, AsmLiteral)
+        ):
+            return arg.addend.value
+        return None
+
+    temps = {Register(r) for r in ["at"] + [f"t{i}" for i in range(10)]}
+    reloads = {
+        (inst.args[0], stack_offset(inst))
+        for node in flow_graph.nodes
+        for inst in node.block.instructions
+        if inst.mnemonic in ("lw", "ld")
+    }
+    written: Set[Location] = set()
+    saved: Set[Register] = set()
+    for inst in flow_graph.entry_node().block.instructions:
+        if inst.function_target:
+            break
+        if inst.mnemonic in ("sw", "sd"):
+            reg = inst.args[0]
+            offset = stack_offset(inst)
+            if (
+                isinstance(reg, Register)
+                and reg in temps
+                and reg not in written
+                and offset is not None
+                and (reg, offset) in reloads
+            ):
+                saved.add(reg)
+        written.update(inst.outputs)
+    return saved
+
+
 def get_stack_info(
     function: Function,
     persistent_state: PersistentFunctionState,
@@ -846,6 +888,9 @@ def get_stack_info(
         # Subroutine arguments must be at the very bottom of the stack, so they
         # must come after the callee-saved region
         info.subroutine_arg_top = min(info.subroutine_arg_top, bottom)
+
+    if arch.arch == Target.ArchEnum.MIPS:
+        info.saved_temp_regs = find_saved_temp_regs(info, flow_graph)
 
     # Use a struct to represent the stack layout. If the struct is provided in the context,
     # its fields will be used for variable types & names.
@@ -4816,7 +4861,7 @@ def setup_initial_registers(state: NodeState, fn_sig: FunctionSignature) -> None
         GlobalSymbol("sp", type=Type.ptr()),
         RegMeta(initial=True),
     )
-    for reg in arch.saved_regs:
+    for reg in [*arch.saved_regs, *stack_info.saved_temp_regs]:
         state.set_initial_reg(
             reg, stack_info.saved_reg_symbol(reg.register_name), RegMeta(initial=True)
         )
