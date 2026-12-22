@@ -929,6 +929,30 @@ def arm_jtbl_for_ldr(arg: Argument, asm_data: AsmData) -> Optional[str]:
     return jtbl_name
 
 
+def jumps_to_return_address(
+    reg: Register, blocks: List[Block], arch: ArchFlowGraph
+) -> bool:
+    """True if the only thing the function ever puts in REG is a copy of the return address."""
+    copied = False
+    for block in blocks:
+        for ins in block.instructions:
+            if reg not in ins.outputs:
+                continue
+            if (
+                ins.outputs == [reg]
+                and arch.return_address_reg in ins.inputs
+                and not ins.is_load
+                and not ins.function_target
+                and all(
+                    i in (arch.return_address_reg, Register("zero")) for i in ins.inputs
+                )
+            ):
+                copied = True
+            else:
+                return False
+    return copied
+
+
 def build_graph_from_block(
     block: Block,
     blocks: List[Block],
@@ -978,6 +1002,25 @@ def build_graph_from_block(
         jump = jumps[0]
 
         if jump.is_return:
+            new_node = ReturnNode(block, False, index=0, terminal=terminal_node)
+            nodes.append(new_node)
+            return new_node
+
+        if isinstance(jump.jump_target, Register) and jumps_to_return_address(
+            jump.jump_target, blocks, arch
+        ):
+            # Hand-written code that parks the return address in another register.
+            ret = replace(
+                jump,
+                jump_target=None,
+                is_conditional=False,
+                is_return=True,
+                inputs=[arch.return_address_reg],
+                eval_fn=None,
+            )
+            for ref in block.instruction_refs:
+                if ref.instruction is jump:
+                    ref.instruction = ret
             new_node = ReturnNode(block, False, index=0, terminal=terminal_node)
             nodes.append(new_node)
             return new_node
