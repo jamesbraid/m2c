@@ -87,6 +87,8 @@ from .evaluate import (
     handle_conditional_move,
     handle_convert,
     handle_la,
+    handle_dsll,
+    handle_dsrl,
     handle_ld,
     handle_lw,
     handle_load,
@@ -1711,19 +1713,11 @@ class MipsArch(Arch):
         "sra": lambda a: handle_shift_right(a, signed=True),
         "srav": lambda a: fold_divmod(BinaryOp.sshift(a.reg(1), ">>", a.reg(2))),
         # 64-bit shifts
-        "dsll": lambda a: fold_mul_chains(
-            BinaryOp.int64(a.reg(1), "<<", as_intish(a.s16_imm(2)))
-        ),
-        "dsll32": lambda a: fold_mul_chains(
-            BinaryOp.int64(a.reg(1), "<<", imm_add_32(a.s16_imm(2)))
-        ),
+        "dsll": lambda a: handle_dsll(a.reg(1), a.s16_imm(2)),
+        "dsll32": lambda a: handle_dsll(a.reg(1), imm_add_32(a.s16_imm(2))),
         "dsllv": lambda a: BinaryOp.int64(a.reg(1), "<<", as_intish(a.reg(2))),
-        "dsrl": lambda a: BinaryOp(
-            as_u64(a.reg(1)), ">>", as_intish(a.s16_imm(2)), type=Type.u64()
-        ),
-        "dsrl32": lambda a: BinaryOp(
-            as_u64(a.reg(1)), ">>", imm_add_32(a.s16_imm(2)), type=Type.u64()
-        ),
+        "dsrl": lambda a: handle_dsrl(a.reg(1), a.s16_imm(2)),
+        "dsrl32": lambda a: handle_dsrl(a.reg(1), imm_add_32(a.s16_imm(2))),
         "dsrlv": lambda a: BinaryOp(
             as_u64(a.reg(1)), ">>", as_intish(a.reg(2)), type=Type.u64()
         ),

@@ -50,6 +50,7 @@ from .translate import (
     UnalignedLoad,
     UnaryOp,
     as_intish,
+    as_u64,
     as_intptr,
     as_sintish,
     as_type,
@@ -748,6 +749,22 @@ def handle_sll(args: InstrArgs, *, arm: bool = False) -> Expression:
     if isinstance(lhs, Literal) and isinstance(rhs, Literal):
         return Literal(lhs.value << rhs.value)
     return fold_mul_chains(BinaryOp.int(lhs, "<<", as_intish(rhs)))
+
+
+MASK64 = (1 << 64) - 1
+
+
+def handle_dsll(lhs: Expression, amount: Expression) -> Expression:
+    # 64-bit constants are built with lui/dsll/ori chains: fold them.
+    if isinstance(lhs, Literal) and isinstance(amount, Literal):
+        return Literal((lhs.value << (amount.value & 63)) & MASK64)
+    return fold_mul_chains(BinaryOp.int64(lhs, "<<", as_intish(amount)))
+
+
+def handle_dsrl(lhs: Expression, amount: Expression) -> Expression:
+    if isinstance(lhs, Literal) and isinstance(amount, Literal):
+        return Literal((lhs.value & MASK64) >> (amount.value & 63))
+    return BinaryOp(as_u64(lhs), ">>", as_intish(amount), type=Type.u64())
 
 
 def handle_conditional_move(args: InstrArgs, nonzero: bool) -> Expression:
